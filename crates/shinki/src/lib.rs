@@ -422,6 +422,7 @@ fn worker(
             previous: None,
         };
         let mut next_evidence = Instant::now() + Duration::from_secs(5);
+        let mut window_request_ids = platform::RequestIds::default();
         loop {
             if shared.host.cancelled() || engine.quit {
                 break;
@@ -478,7 +479,7 @@ fn worker(
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
-            let platform_result = platform::pump(&mut engine, &shared.host);
+            let platform_result = platform::pump(&mut engine, &shared.host, &mut window_request_ids);
             if shared.host.cancelled() {
                 break;
             }
@@ -487,7 +488,8 @@ fn worker(
             if now >= deadline {
                 if !paused && !suspended {
                     engine.advance_time(now.saturating_duration_since(previous));
-                    let platform_result = platform::pump(&mut engine, &shared.host);
+                    let platform_result =
+                        platform::pump(&mut engine, &shared.host, &mut window_request_ids);
                     if shared.host.cancelled() {
                         break;
                     }

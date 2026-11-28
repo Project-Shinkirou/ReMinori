@@ -18,6 +18,11 @@ Modified by the ShinkiEMU contributors, 2026, under AGPL-3.0-only; see `LICENSE`
 - Removed the adapter-only `save_directory` field and its game-overlap guard. Saves, settings, read flags, CG data and `system.dat` use upstream's `userdata/` resolution; embedded sessions pass the game directory in place of the executable directory, and the upstream `Documents/eden/userdata` fallback is unchanged. The save root is per Engine thread rather than process-wide, so one resident library can open sessions for different games.
 - Decoded movies use upstream's `<cache dir>/eden/movies`; movies decoded with a private profile use a per-profile subdirectory.
 
+## Changes as of 2026-11-28
+
+- Use distinct nonzero ABI request IDs for fullscreen, window size, window position, and modal requests. The Manager rejects zero and matches pending window completions by ID. Engine modal responses retain their native IDs.
+- The current product uses `dynamic-plugin-export` for both desktop libraries and Manager-bundled iOS Frameworks. iOS has no standalone core package; Android and OpenHarmony are not supported.
+
 ## Source and rebuild
 
 The corresponding-source archive is distributed alongside the matching ShinkiEMU binary at https://github.com/Project-Shinkirou/ShinkiEMU/releases. Select the source archive for the same release and target. Its source references record the exact product and fork revisions, including this modified fork; `BUILD-FROM-SOURCE.md` gives the vendored Cargo/native dependency configuration and offline rebuild commands. Keep that archive with the binary rather than substituting a moving branch checkout.

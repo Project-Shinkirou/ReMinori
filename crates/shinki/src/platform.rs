@@ -4,11 +4,17 @@ use eden_engine::{
     ContextMenuCommand as Cmd, Engine, PlatformRequest, PlatformResponse, ScreenMode,
 };
 
-fn request(host: &Host, kind: u32, id: u64) -> abi::WindowRequest {
+#[derive(Default)]
+pub(crate) struct RequestIds(u64);
+
+fn request(host: &Host, kind: u32, ids: &mut RequestIds) -> abi::WindowRequest {
+    // The host matches completions by ID and rejects zero. Engine modal
+    // request IDs are a separate namespace used for the Engine response.
+    ids.0 = ids.0.wrapping_add(1).max(1);
     abi::WindowRequest {
         session_epoch: host.epoch,
         context_epoch: 1,
-        request_id: id,
+        request_id: ids.0,
         kind,
         flags: 0,
         text: abi::Bytes::EMPTY,
@@ -128,14 +134,14 @@ fn modal_selection(
     }
     Ok(result.selected_button)
 }
-pub fn pump(engine: &mut Engine, host: &Host) -> Result<(), Failure> {
+pub(crate) fn pump(engine: &mut Engine, host: &Host, ids: &mut RequestIds) -> Result<(), Failure> {
     for operation in engine.drain_platform_requests() {
         if host.cancelled() {
             return Err(Failure::status(abi::CANCELLED));
         }
         match operation {
             PlatformRequest::SetScreenMode { mode } => {
-                let mut req = request(host, abi::WINDOW_FULLSCREEN, 0);
+                let mut req = request(host, abi::WINDOW_FULLSCREEN, ids);
                 req.flags = if mode == ScreenMode::Windowed {
                     abi::FULLSCREEN_WINDOWED
                 } else {
@@ -160,14 +166,14 @@ pub fn pump(engine: &mut Engine, host: &Host) -> Result<(), Failure> {
                 height,
                 ..
             } => {
-                let mut req = request(host, abi::WINDOW_SIZE, 0);
-                req.width = width;
-                req.height = height;
-                let _ = best_effort(host, &req);
-                req.kind = abi::WINDOW_POSITION;
-                req.x = x;
-                req.y = y;
-                let _ = best_effort(host, &req);
+                let mut size = request(host, abi::WINDOW_SIZE, ids);
+                size.width = width;
+                size.height = height;
+                let _ = best_effort(host, &size);
+                let mut position = request(host, abi::WINDOW_POSITION, ids);
+                position.x = x;
+                position.y = y;
+                let _ = best_effort(host, &position);
             }
             PlatformRequest::QueryWindowGeometry => {
                 // The host owns output geometry. Its ABI does not report the
@@ -211,7 +217,7 @@ pub fn pump(engine: &mut Engine, host: &Host) -> Result<(), Failure> {
                     reserved: 0,
                     label: bytes("Cancel"),
                 });
-                let mut req = request(host, abi::WINDOW_MODAL, request_id);
+                let mut req = request(host, abi::WINDOW_MODAL, ids);
                 req.caption = bytes("ReMinori");
                 req.text = bytes("Game menu");
                 req.buttons = buttons.as_ptr();
@@ -245,7 +251,7 @@ pub fn pump(engine: &mut Engine, host: &Host) -> Result<(), Failure> {
                         label: bytes("Cancel"),
                     },
                 ];
-                let mut req = request(host, abi::WINDOW_MODAL, request_id);
+                let mut req = request(host, abi::WINDOW_MODAL, ids);
                 req.flags = abi::MODAL_TEXT_INPUT;
                 req.caption = bytes("Save comment");
                 req.initial_text = abi::Bytes::new(initial.as_bytes());
@@ -311,9 +317,22 @@ mod tests {
         }
     }
     #[test]
+    fn window_requests_keep_distinct_nonzero_ids_across_wraparound() {
+        let host = host();
+        let mut ids = RequestIds(u64::MAX - 1);
+        let kinds = [abi::WINDOW_FULLSCREEN, abi::WINDOW_SIZE, abi::WINDOW_POSITION, abi::WINDOW_MODAL];
+        let assigned = kinds.map(|kind| request(&host, kind, &mut ids).request_id);
+        assert!(!assigned.contains(&0));
+        for (index, id) in assigned.iter().enumerate() {
+            assert!(!assigned[..index].contains(id));
+        }
+    }
+
+    #[test]
     fn absent_modal_service_is_an_explicit_unsupported_error() {
         let host = host();
-        let failure = call(&host, &request(&host, abi::WINDOW_MODAL, 1), &mut []).unwrap_err();
+        let req = request(&host, abi::WINDOW_MODAL, &mut RequestIds::default());
+        let failure = call(&host, &req, &mut []).unwrap_err();
         assert_eq!(failure.status, abi::UNSUPPORTED);
     }
     #[test]
