@@ -11,7 +11,7 @@ menus and save implementation remain the gameplay implementation.
 
 ### Build and integration
 
-On Windows x64, use Rust 1.98 or newer, the MSVC build tools and Windows
+On Windows x64, use the pinned Rust 1.99.1 toolchain, the MSVC build tools and Windows
 SDK. A hardware-capable wgpu backend and a working native audio output device are
 required for normal sessions. No second game window or Present loop is created.
 The ShinkiEMU adapter uses Rust edition 2024; upstream crates retain their editions.
@@ -19,6 +19,8 @@ The ShinkiEMU adapter uses Rust edition 2024; upstream crates retain their editi
 ```sh
 cargo build --locked --release --target x86_64-pc-windows-msvc -p shinki-emu-ReMinori --features dynamic-plugin-export
 ```
+
+Fork CI runs the focused `dynamic-plugin-export` adapter tests and verifies each target's release Cargo report. iOS tests run on the macOS host, and the target build links an unsigned framework input. To stage one target, manually dispatch **ShinkiEMU core CI** with the target triple and a reviewed, Git-tracked attribution JSON. The workflow allocates no sequence and uploads no binaries on a public repository.
 
 The output is `target/x86_64-pc-windows-msvc/release/shinki_emu_ReMinori.dll`. Load
 `shinki_emu_query(3, ...)`, initialize diagnostics, then use the returned `CoreApi`.
@@ -36,8 +38,7 @@ Cancellation invalidates pending host platform requests; close joins the Engine,
 audio loader and movie decoder before returning. The dynamic library stays
 resident across closes and reopens.
 
-`build.rs` supports Windows x64 MSVC and writes target/profile plus the root
-AGPL-3.0 `LICENSE` to `OUT_DIR/core-build.json`. No separate core Resources are
+`build.rs` supports Windows x64 MSVC, Linux x64, both macOS architectures, and the three iOS device/simulator targets. It records the target and license inventory in `OUT_DIR/core-build.json`. No separate core Resources are
 required: shader sources are compiled into the library; scripts, archives and
 optional `fonts/default.ttf` / `fonts/default.otf` overrides belong to the user's
 game tree. Without an override, the engine reads installed Windows Japanese

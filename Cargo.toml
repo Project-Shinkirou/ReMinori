@@ -36,6 +36,9 @@ log = "0.4"
 env_logger = "0.11"
 web-time = "1.1"
 
+[patch.crates-io]
+cpal = { git = "https://github.com/Project-Shinkirou/cpal.git", rev = "ecfda841a9140d60bbec1630d47ca91f1a77b8f3" }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

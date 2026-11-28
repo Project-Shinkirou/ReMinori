@@ -11,6 +11,8 @@ fn main() {
         .expect("Cargo must provide the core build target and profile");
     if manifest.target.ends_with("-apple-darwin") {
         println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libshinki_emu_ReMinori.dylib");
+    } else if manifest.target.contains("-apple-ios") {
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/ReMinori.framework/ReMinori");
     }
     assert!(
         matches!(

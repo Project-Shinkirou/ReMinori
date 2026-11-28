@@ -22,20 +22,19 @@ Modified by the ShinkiEMU contributors, 2026, under AGPL-3.0-only; see `LICENSE`
 
 - Use distinct nonzero ABI request IDs for fullscreen, window size, window position, and modal requests. The Manager rejects zero and matches pending window completions by ID. Engine modal responses retain their native IDs.
 - The current product uses `dynamic-plugin-export` for both desktop libraries and Manager-bundled iOS Frameworks. iOS has no standalone core package; Android and OpenHarmony are not supported.
+- The standalone adapter uses the ABI and build helper from `Project-Shinkirou/ShinkiEMU-CoreKit@58d00070ebe02030de1cde9e3d91abd696201067`. Its workspace lockfile retains the integrated CPAL revision independently of Manager.
 
 ## Source and rebuild
 
 The corresponding-source archive is distributed alongside the matching ShinkiEMU binary at https://github.com/Project-Shinkirou/ShinkiEMU/releases. Select the source archive for the same release and target. Its source references record the exact product and fork revisions, including this modified fork; `BUILD-FROM-SOURCE.md` gives the vendored Cargo/native dependency configuration and offline rebuild commands. Keep that archive with the binary rather than substituting a moving branch checkout.
 
-For a development checkout with network access, use Windows x64, Rust 1.98 or newer, Visual Studio's x64 MSVC build tools and Windows SDK:
+For an independent development checkout with network access, use Windows x64, Rust 1.99.1, Visual Studio's x64 MSVC build tools and Windows SDK:
 
 ```sh
-git clone https://github.com/Project-Shinkirou/ShinkiEMU.git
-cd ShinkiEMU
-# Check out the product revision recorded in the matching source archive.
-cargo xtask deps --target x86_64-pc-windows-msvc --core ReMinori
-cargo xtask build --core ReMinori --target x86_64-pc-windows-msvc --release
-cargo xtask test --core ReMinori
+git clone https://github.com/Project-Shinkirou/ReMinori.git
+cd ReMinori
+# Check out the fork revision recorded in the matching package receipt.
+python .shinki/core-ci.py --target x86_64-pc-windows-msvc --mode standalone --out target/core-build-input
 ```
 
-The product's `build/cores.toml` selects the exact modified fork revision. The independent adapter can also be built from that fork with `cargo build --locked --release --target x86_64-pc-windows-msvc -p shinki-emu-ReMinori --features dynamic-plugin-export`. A hardware-capable wgpu backend and real audio output are required for normal gameplay, not for the adapter's unit tests. Full corresponding-source and third-party notices accompany release distribution; this notice does not replace their license texts.
+A hardware-capable wgpu backend and real audio output are required for normal gameplay, not for the adapter's unit tests. Full corresponding-source and third-party notices accompany release distribution; this notice does not replace their license texts.
