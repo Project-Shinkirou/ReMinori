@@ -22,6 +22,8 @@ cargo build --locked --release --target x86_64-pc-windows-msvc -p shinki-emu-ReM
 
 Fork CI runs the focused `dynamic-plugin-export` adapter tests and verifies each target's release Cargo report. iOS tests run on the macOS host, and the target build links an unsigned framework input. To stage one target, manually dispatch **ShinkiEMU core CI** with the target triple and a reviewed, Git-tracked attribution JSON. The workflow allocates no sequence and uploads no binaries on a public repository.
 
+Use [`.shinki/release-attribution.json`](.shinki/release-attribution.json) for the first attributed ReMinori producer build. This records the existing upstream pin and sequence from the Manager inventory; it does not publish an asset or reserve a Git tag.
+
 The output is `target/x86_64-pc-windows-msvc/release/shinki_emu_ReMinori.dll`. Load
 `shinki_emu_query(3, ...)`, initialize diagnostics, then use the returned `CoreApi`.
 The worker owns and paces the original Engine at 60 Hz; host input/state/frame
