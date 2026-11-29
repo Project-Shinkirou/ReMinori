@@ -135,8 +135,9 @@ def main():
         sdk = "iphoneos" if target == "aarch64-apple-ios" else "iphonesimulator"
         target_env.pop("MACOSX_DEPLOYMENT_TARGET", None)
         target_env["IPHONEOS_DEPLOYMENT_TARGET"] = "16.0"
-        target_env["SDKROOT"] = run("xcrun", "--sdk", sdk, "--show-sdk-path",
-                                    capture_output=True, text=True, env=target_env).stdout.strip()
+        # Cargo also launches macOS host build scripts. Let each compiler driver select its SDK.
+        target_env.pop("SDKROOT", None)
+        run("xcrun", "--sdk", sdk, "--show-sdk-path", env=target_env)
     run("rustup", "target", "add", target, env=env)
     print(f"Building {PACKAGE} for {target} ({args.mode})", flush=True)
     with partial.open("wb") as stream:
