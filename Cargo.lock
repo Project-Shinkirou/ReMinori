@@ -2975,6 +2975,7 @@ dependencies = [
  "eden-engine",
  "eden-vm",
  "log",
+ "ndk-context",
  "shinki-emu-abi",
  "shinki-emu-build",
 ]

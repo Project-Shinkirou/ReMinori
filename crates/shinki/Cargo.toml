@@ -22,5 +22,8 @@ eden-engine = { path = "../engine" }
 eden-vm = { path = "../vm" }
 shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58d00070ebe02030de1cde9e3d91abd696201067" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+ndk-context = "0.1"
+
 [build-dependencies]
 shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58d00070ebe02030de1cde9e3d91abd696201067" }

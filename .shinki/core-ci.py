@@ -12,9 +12,13 @@ MANIFEST = "crates/shinki/Cargo.toml"
 PACKAGE = "shinki-emu-ReMinori"
 PLUGIN = "ReMinori"
 FEATURE = "dynamic-plugin-export"
+ANDROID_NDK_VERSION = "30.0.16248370"
+ANDROID_API = 28
 TARGETS = {
     "x86_64-pc-windows-msvc": "standalone",
     "x86_64-unknown-linux-gnu": "standalone",
+    "aarch64-linux-android": "standalone",
+    "x86_64-linux-android": "standalone",
     "aarch64-apple-darwin": "standalone",
     "x86_64-apple-darwin": "standalone",
     "aarch64-apple-ios": "signed-input",
@@ -98,6 +102,32 @@ def verify_report(path, target):
     return library[1]
 
 
+def setup_android(target, env):
+    ndk = env.get("ANDROID_NDK_HOME")
+    if not ndk:
+        sdk_root = env.get("ANDROID_HOME")
+        if not sdk_root:
+            raise RuntimeError("Set ANDROID_NDK_HOME or ANDROID_HOME to build Android cores")
+        sdk = Path(sdk_root)
+        ndk = sdk / "ndk" / ANDROID_NDK_VERSION
+        if not ndk.is_dir() and env.get("GITHUB_ACTIONS") == "true":
+            sdkmanager = sdk / "cmdline-tools/latest/bin/sdkmanager"
+            run(str(sdkmanager), f"--sdk_root={sdk}", f"ndk;{ANDROID_NDK_VERSION}", env=env)
+    bin_dir = Path(ndk) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
+    compiler = bin_dir / f"{target}{ANDROID_API}-clang"
+    cxx = bin_dir / f"{target}{ANDROID_API}-clang++"
+    ar = bin_dir / "llvm-ar"
+    if not all(tool.is_file() for tool in (compiler, cxx, ar)):
+        raise RuntimeError(f"Android NDK {ANDROID_NDK_VERSION} toolchain required for {target}")
+    env["ANDROID_NDK_HOME"] = str(ndk)
+    linker = f"CARGO_TARGET_{target.upper().replace('-', '_')}_LINKER"
+    env[linker] = str(compiler)
+    env[f"CC_{target}"] = str(compiler)
+    env[f"CXX_{target}"] = str(cxx)
+    env[f"AR_{target}"] = str(ar)
+    export_for_closure(env, "ANDROID_NDK_HOME")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, choices=TARGETS)
@@ -117,9 +147,12 @@ def main():
     env = os.environ.copy()
     host = run("rustc", "--print", "host-tuple", capture_output=True, text=True, env=env).stdout.strip()
     apple_mobile = "-apple-ios" in target
+    android = target.endswith("-linux-android")
     expected_host = target
     if apple_mobile:
         expected_host = target.split("-")[0] + "-apple-darwin"
+    elif android:
+        expected_host = "x86_64-unknown-linux-gnu"
     if host != expected_host:
         parser.error(f"{target} requires a {expected_host} runner, found {host}")
     setup_host(host, env)
@@ -131,7 +164,9 @@ def main():
     run("cargo", "test", *flags, "--target", host, env=env)
 
     target_env = env.copy()
-    if apple_mobile:
+    if android:
+        setup_android(target, target_env)
+    elif apple_mobile:
         sdk = "iphoneos" if target == "aarch64-apple-ios" else "iphonesimulator"
         target_env.pop("MACOSX_DEPLOYMENT_TARGET", None)
         target_env["IPHONEOS_DEPLOYMENT_TARGET"] = "16.0"
