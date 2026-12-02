@@ -15,7 +15,8 @@ fn main() {
         println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/ReMinori.framework/ReMinori");
     } else if manifest.target.ends_with("-linux-android") {
         println!("cargo:rustc-cdylib-link-arg=-Wl,--no-undefined,-z,max-page-size=16384");
-        println!("cargo:rustc-link-lib=static=c++abi");
+        println!("cargo:rustc-link-lib=c++abi");
+        println!("cargo:rustc-cdylib-link-arg=-lc++abi");
     }
     assert!(
         matches!(
