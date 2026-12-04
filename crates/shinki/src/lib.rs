@@ -658,6 +658,14 @@ unsafe extern "C" fn open(
             ));
         }
         let settings = unsafe { config::parse(request) }?;
+        #[cfg(all(target_os = "android", feature = "dynamic-plugin-export"))]
+        if !settings.null_audio && ANDROID_CONTEXT.get().is_none() {
+            return Err(Failure {
+                status: abi::INVALID_STATE,
+                code: "REMINORI_ANDROID_CONTEXT",
+                message: "Activate the Android context before opening a session with audio".into(),
+            });
+        }
         let host = Host {
             services: request.host,
             epoch: request.session_epoch,
@@ -951,6 +959,44 @@ unsafe extern "C" fn close(session: abi::Session, error: *mut abi::Error) -> abi
         Ok(())
     })
 }
+#[cfg(all(target_os = "android", feature = "dynamic-plugin-export"))]
+static ANDROID_CONTEXT: OnceLock<(usize, usize)> = OnceLock::new();
+
+#[cfg(all(target_os = "android", feature = "dynamic-plugin-export"))]
+static ANDROID_CONTEXT_API: abi::AndroidContextV1 = abi::AndroidContextV1 {
+    header: abi::Header::of::<abi::AndroidContextV1>(),
+    initialize: Some(initialize_android_context),
+};
+
+#[cfg(all(target_os = "android", feature = "dynamic-plugin-export"))]
+unsafe extern "C" fn initialize_android_context(
+    java_vm: *mut c_void,
+    application: *mut c_void,
+    error: *mut abi::Error,
+) -> abi::Status {
+    boundary(error, || {
+        if java_vm.is_null() || application.is_null() {
+            return Err(Failure::invalid(
+                "JavaVM and Application global reference are required",
+            ));
+        }
+        let requested = (java_vm.addr(), application.addr());
+        // The host owns both JNI handles for the life of the process.
+        let bound = ANDROID_CONTEXT.get_or_init(|| {
+            unsafe { ndk_context::initialize_android_context(java_vm, application) };
+            requested
+        });
+        if *bound != requested {
+            return Err(Failure {
+                status: abi::INVALID_STATE,
+                code: "REMINORI_ANDROID_CONTEXT",
+                message: "Android audio is already bound to a different context".into(),
+            });
+        }
+        Ok(())
+    })
+}
+
 unsafe extern "C" fn extension(
     _id: abi::Bytes,
     _version: u32,
@@ -961,6 +1007,19 @@ unsafe extern "C" fn extension(
     }
     unsafe {
         output.write(std::ptr::null());
+    }
+    #[cfg(all(target_os = "android", feature = "dynamic-plugin-export"))]
+    if _version == abi::ANDROID_CONTEXT_VERSION
+        && _id.len == abi::ANDROID_CONTEXT_EXTENSION.len()
+    {
+        match unsafe { _id.as_slice(abi::ANDROID_CONTEXT_EXTENSION.len()) } {
+            Ok(id) if id == abi::ANDROID_CONTEXT_EXTENSION => {
+                unsafe { output.write((&raw const ANDROID_CONTEXT_API).cast()) };
+                return abi::OK;
+            }
+            Err(status) => return status,
+            _ => {}
+        }
     }
     abi::UNSUPPORTED
 }
