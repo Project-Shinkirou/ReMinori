@@ -1065,16 +1065,36 @@ pub unsafe extern "C" fn shinki_emu_query(
 mod tests {
     use super::*;
     #[test]
-    fn schema_and_descriptor_are_v3_valid() {
+    fn schema_and_runtime_manifest_match_v3_descriptor() {
         unsafe { abi::validate_config(config::fields(), &[]) }.unwrap();
-        let mut descriptor = std::mem::MaybeUninit::uninit();
+        let mut api = std::ptr::null();
         assert_eq!(
-            unsafe { describe(descriptor.as_mut_ptr(), std::ptr::null_mut()) },
+            unsafe { shinki_emu_query(abi::ABI_VERSION, &mut api) },
             abi::OK
         );
-        unsafe { descriptor.assume_init().validate() }.unwrap();
+        let api = unsafe { api.as_ref() }.unwrap();
+        let mut descriptor = std::mem::MaybeUninit::uninit();
+        assert_eq!(
+            unsafe { api.describe.unwrap()(descriptor.as_mut_ptr(), std::ptr::null_mut()) },
+            abi::OK
+        );
+        let descriptor = unsafe { descriptor.assume_init() };
+        unsafe { descriptor.validate() }.unwrap();
+        let runtime: serde_json::Value =
+            serde_json::from_str(include_str!("../../../.shinki/runtime.json")).unwrap();
+        assert_eq!(
+            runtime["display_name"],
+            unsafe { descriptor.display_name.text(128) }.unwrap()
+        );
+        assert_eq!(
+            runtime["implementations"],
+            serde_json::json!([{
+                "plugin_id": unsafe { descriptor.plugin_id.text(128) }.unwrap(),
+                "family_id": unsafe { descriptor.family_id.text(128) }.unwrap(),
+            }])
+        );
         surface().validate().unwrap();
-        API.validate().unwrap();
+        api.validate().unwrap();
     }
     #[test]
     fn query_clears_incompatible_output() {

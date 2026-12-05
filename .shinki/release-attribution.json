@@ -1,6 +1,6 @@
 {
-  "adapter_branch": "shinki-save-policy",
-  "release_sequence": 1,
+  "adapter_branch": "shinki",
+  "release_sequence": 2,
   "upstream_identity": {
     "repo": "https://github.com/luoyily/ReMinori",
     "ref_kind": "branch",

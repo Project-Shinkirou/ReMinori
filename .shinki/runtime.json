@@ -1,0 +1,10 @@
+{
+  "display_name": "ReMinori",
+  "android_context": "required",
+  "implementations": [
+    {
+      "plugin_id": "ReMinori",
+      "family_id": "musica"
+    }
+  ]
+}
