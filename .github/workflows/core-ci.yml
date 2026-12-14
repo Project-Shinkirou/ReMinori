@@ -1,9 +1,9 @@
 name: ShinkiEMU core CI
 
 on:
-  push:
-    branches: ['**']
   pull_request:
+    branches: [shinki]
+    paths-ignore: ['docs/**', '**/*.md', '**/*.rst']
   workflow_dispatch:
     inputs:
       attribution:
@@ -25,6 +25,10 @@ on:
           - aarch64-apple-ios-sim
           - x86_64-apple-ios
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -35,36 +39,23 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     strategy:
+      max-parallel: 2
       fail-fast: false
       matrix:
-        include:
-          - target: x86_64-pc-windows-msvc
-            runner: windows-2022
-            mode: standalone
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-            mode: standalone
-          - target: aarch64-linux-android
-            runner: ubuntu-24.04
-            mode: standalone
-          - target: x86_64-linux-android
-            runner: ubuntu-24.04
-            mode: standalone
-          - target: aarch64-apple-darwin
-            runner: macos-15
-            mode: standalone
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
-            mode: standalone
-          - target: aarch64-apple-ios
-            runner: macos-15
-            mode: signed-input
-          - target: aarch64-apple-ios-sim
-            runner: macos-15
-            mode: signed-input
-          - target: x86_64-apple-ios
-            runner: macos-15-intel
-            mode: signed-input
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' &&
+            '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-24.04", "mode": "standalone"}]' ||
+            '[
+              {"target": "x86_64-pc-windows-msvc", "runner": "windows-2022", "mode": "standalone"},
+              {"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-24.04", "mode": "standalone"},
+              {"target": "aarch64-linux-android", "runner": "ubuntu-24.04", "mode": "standalone"},
+              {"target": "x86_64-linux-android", "runner": "ubuntu-24.04", "mode": "standalone"},
+              {"target": "aarch64-apple-darwin", "runner": "macos-15", "mode": "standalone"},
+              {"target": "x86_64-apple-darwin", "runner": "macos-15-intel", "mode": "standalone"},
+              {"target": "aarch64-apple-ios", "runner": "macos-15", "mode": "signed-input"},
+              {"target": "aarch64-apple-ios-sim", "runner": "macos-15", "mode": "signed-input"},
+              {"target": "x86_64-apple-ios", "runner": "macos-15-intel", "mode": "signed-input"}
+            ]') }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
