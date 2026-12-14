@@ -199,12 +199,6 @@ impl Drop for CpalAudio {
     }
 }
 impl AudioBackend for CpalAudio {
-    fn set_paused(&mut self, paused: bool) -> anyhow::Result<()> {
-        if let Some(stream) = &self._stream {
-            if paused { stream.pause()?; } else { stream.play()?; }
-        }
-        Ok(())
-    }
     fn play_bgm(
         &mut self,
         name: &str,

@@ -235,9 +235,6 @@ pub struct Engine {
     start: web_time::Instant,
 }
 impl Engine {
-    pub fn set_paused(&mut self, paused: bool) -> anyhow::Result<()> {
-        self.audio.borrow_mut().set_paused(paused)
-    }
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new(
         window: impl wgpu::WindowHandle + 'static,

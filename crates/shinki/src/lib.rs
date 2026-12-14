@@ -271,7 +271,6 @@ struct Shared {
 }
 enum Command {
     Inputs(Vec<NativeInput>),
-    Pause(bool, mpsc::SyncSender<Result<(), Failure>>),
 }
 enum NativeInput {
     Event(InputEvent),
@@ -394,9 +393,6 @@ fn worker(
         if window.focused == 0 {
             engine.notify_focus_lost();
         }
-        engine
-            .set_paused(window.suspended != 0)
-            .map_err(Failure::runtime)?;
         let mut pool = FramePool::new();
         let (first_slot, pixels) = pool
             .writable()
@@ -414,8 +410,6 @@ fn worker(
         let start = Instant::now();
         let mut previous = Instant::now();
         let mut deadline = previous;
-        let mut paused = false;
-        let mut suspended = window.suspended != 0;
         let mut consumed = 0;
         let mut clicks = ClickTracker {
             cursor: (0.0, 0.0),
@@ -448,33 +442,15 @@ fn worker(
                                 consumed += 1;
                             }
                             NativeInput::Window(focused, is_suspended) => {
-                                if focused {
+                                if focused && !is_suspended {
                                     engine.notify_focus_gained();
                                 } else {
                                     engine.notify_focus_lost();
                                 }
-                                suspended = is_suspended;
-                                engine
-                                    .set_paused(paused || suspended)
-                                    .map_err(Failure::runtime)?;
                             }
                         }
                     }
                     evidence(&engine, consumed);
-                }
-                Ok(Command::Pause(value, response)) => {
-                    let result = engine
-                        .set_paused(value || suspended)
-                        .map_err(Failure::runtime);
-                    if result.is_ok() {
-                        paused = value;
-                        shared.view.lock().unwrap_or_else(|p| p.into_inner()).state = if paused {
-                            abi::SESSION_PAUSED
-                        } else {
-                            abi::SESSION_RUNNING
-                        };
-                    }
-                    let _ = response.send(result);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -486,7 +462,6 @@ fn worker(
             platform_result?;
             let now = Instant::now();
             if now >= deadline {
-                if !paused && !suspended {
                     engine.advance_time(now.saturating_duration_since(previous));
                     let platform_result =
                         platform::pump(&mut engine, &shared.host, &mut window_request_ids);
@@ -505,7 +480,6 @@ fn worker(
                         // loop and final GPU draw while dropping this display frame.
                         engine.render_without_readback().map_err(Failure::runtime)?;
                     }
-                }
                 previous = now;
                 deadline = now + Duration::from_nanos(16_666_667);
             }
@@ -844,7 +818,7 @@ unsafe extern "C" fn input(
 }
 unsafe extern "C" fn control(
     session: abi::Session,
-    command: u32,
+    _command: u32,
     error: *mut abi::Error,
 ) -> abi::Status {
     boundary(error, || {
@@ -852,18 +826,7 @@ unsafe extern "C" fn control(
         if handle.shared.host.cancelled() {
             return Err(Failure::status(abi::CANCELLED));
         }
-        let paused = match command {
-            abi::CONTROL_PAUSE => true,
-            abi::CONTROL_RESUME => false,
-            _ => return Err(Failure::status(abi::UNSUPPORTED)),
-        };
-        let (tx, rx) = mpsc::sync_channel(1);
-        handle
-            .shared
-            .tx
-            .try_send(Command::Pause(paused, tx))
-            .map_err(|_| Failure::status(abi::INVALID_STATE))?;
-        rx.recv().map_err(Failure::runtime)?
+        Err(Failure::status(abi::UNSUPPORTED))
     })
 }
 unsafe extern "C" fn state(
