@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-//! ShinkiEMU C ABI v3 adapter around the original ReMinori Engine.
+//! ShinkiEMU C ABI v4 adapter around the original ReMinori Engine.
 mod config;
 mod platform;
 use shinki_emu_abi as abi;
@@ -89,7 +89,7 @@ struct Host {
     epoch: u64,
     local_cancel: Arc<AtomicBool>,
 }
-// ABI v3 services are thread-safe and host-owned through failed open/close.
+// ABI v4 services are thread-safe and host-owned through failed open/close.
 unsafe impl Send for Host {}
 unsafe impl Sync for Host {}
 impl Host {
@@ -816,19 +816,6 @@ unsafe extern "C" fn input(
         Ok(())
     })
 }
-unsafe extern "C" fn control(
-    session: abi::Session,
-    _command: u32,
-    error: *mut abi::Error,
-) -> abi::Status {
-    boundary(error, || {
-        let handle = handle(session)?;
-        if handle.shared.host.cancelled() {
-            return Err(Failure::status(abi::CANCELLED));
-        }
-        Err(Failure::status(abi::UNSUPPORTED))
-    })
-}
 unsafe extern "C" fn state(
     session: abi::Session,
     output: *mut abi::SessionState,
@@ -960,16 +947,27 @@ unsafe extern "C" fn initialize_android_context(
     })
 }
 
+static SERVICES: abi::StandardExtensions =
+    abi::standard_extensions!(Some(initialize), Some(probe), None, Some(frame));
+
 unsafe extern "C" fn extension(
     _id: abi::Bytes,
     _version: u32,
     output: *mut *const c_void,
 ) -> abi::Status {
-    if output.is_null() {
+    if output.is_null() || !output.is_aligned() {
         return abi::INVALID_ARGUMENT;
     }
     unsafe {
         output.write(std::ptr::null());
+    }
+    let key = match unsafe { _id.as_slice(isize::MAX as usize) } {
+        Ok(key) => key,
+        Err(status) => return status,
+    };
+    if let Some(table) = SERVICES.resolve(key, _version) {
+        unsafe { output.write(table) };
+        return abi::OK;
     }
     #[cfg(all(target_os = "android", feature = "dynamic-plugin-export"))]
     if _version == abi::ANDROID_CONTEXT_VERSION
@@ -988,14 +986,11 @@ unsafe extern "C" fn extension(
 }
 static API: abi::CoreApi = abi::CoreApi {
     header: abi::Header::of::<abi::CoreApi>(),
-    initialize: Some(initialize),
+    layout: abi::CORE_LAYOUT,
     describe: Some(describe),
-    probe: Some(probe),
     open: Some(open),
     input: Some(input),
-    control: Some(control),
     state: Some(state),
-    frame: Some(frame),
     cancel: Some(cancel),
     close: Some(close),
     extension: Some(extension),
@@ -1009,7 +1004,7 @@ pub unsafe extern "C" fn shinki_emu_query(
     version: u32,
     output: *mut *const abi::CoreApi,
 ) -> abi::Status {
-    if output.is_null() {
+    if output.is_null() || !output.is_aligned() {
         return abi::INVALID_ARGUMENT;
     }
     unsafe {
@@ -1028,7 +1023,7 @@ pub unsafe extern "C" fn shinki_emu_query(
 mod tests {
     use super::*;
     #[test]
-    fn schema_and_runtime_manifest_match_v3_descriptor() {
+    fn schema_and_runtime_manifest_match_v4_descriptor() {
         unsafe { abi::validate_config(config::fields(), &[]) }.unwrap();
         let mut api = std::ptr::null();
         assert_eq!(
@@ -1092,5 +1087,45 @@ mod tests {
         drop(pool);
         assert_eq!(second.len(), FRAME_BYTES);
         assert_eq!(third[0], 0);
+    }
+}
+
+#[test]
+fn query_negotiates_v4_frame_and_discovery_tables() {
+    use shinki_emu_abi::*;
+    let mut raw = std::ptr::null();
+    unsafe {
+        assert_eq!(shinki_emu_query(4, &mut raw), OK);
+        let api = &*raw;
+        api.validate().unwrap();
+        let frame = api
+            .table::<CpuFrameV1>(CPU_FRAME_EXTENSION, CpuFrameV1::HEADER)
+            .unwrap()
+            .unwrap();
+        assert!(frame.frame.is_some());
+        let probe = api
+            .table::<ProbeV1>(PROBE_EXTENSION, ProbeV1::HEADER)
+            .unwrap()
+            .unwrap();
+        assert!(probe.probe.is_some());
+        let sink = api
+            .table::<DiagnosticsSinkV1>(DIAGNOSTICS_EXTENSION, DiagnosticsSinkV1::HEADER)
+            .unwrap()
+            .unwrap();
+        assert!(sink.initialize.is_some());
+        assert!(
+            api.table::<SessionControlV1>(SESSION_CONTROL_EXTENSION, SessionControlV1::HEADER)
+                .unwrap()
+                .is_none()
+        );
+        let mut newer = CpuFrameV1::HEADER;
+        newer.version += 1;
+        assert!(
+            api.table::<CpuFrameV1>(CPU_FRAME_EXTENSION, newer)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(shinki_emu_query(3, &mut raw), UNSUPPORTED);
+        assert!(raw.is_null());
     }
 }

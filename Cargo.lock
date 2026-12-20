@@ -2985,12 +2985,12 @@ dependencies = [
 [[package]]
 name = "shinki-emu-abi"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=58d00070ebe02030de1cde9e3d91abd696201067#58d00070ebe02030de1cde9e3d91abd696201067"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=86b061971e5cd4e6a249e9d159ab939128d3d086#86b061971e5cd4e6a249e9d159ab939128d3d086"
 
 [[package]]
 name = "shinki-emu-build"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=58d00070ebe02030de1cde9e3d91abd696201067#58d00070ebe02030de1cde9e3d91abd696201067"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=86b061971e5cd4e6a249e9d159ab939128d3d086#86b061971e5cd4e6a249e9d159ab939128d3d086"
 dependencies = [
  "anyhow",
  "cc",

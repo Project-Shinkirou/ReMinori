@@ -72,9 +72,9 @@ jobs:
 
   stage:
     if: github.event_name == 'workflow_dispatch' && inputs.attribution != ''
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@3b1d6e97dcfae94a6fa7b2991014cf89ea9059e9
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@86b061971e5cd4e6a249e9d159ab939128d3d086
     with:
-      corekit-rev: 3b1d6e97dcfae94a6fa7b2991014cf89ea9059e9
+      corekit-rev: 86b061971e5cd4e6a249e9d159ab939128d3d086
       runner: ${{ inputs.target == 'x86_64-pc-windows-msvc' && 'windows-2022' || startsWith(inputs.target, 'x86_64-apple-') && 'macos-15-intel' || startsWith(inputs.target, 'aarch64-apple-') && 'macos-15' || 'ubuntu-24.04' }}
       target: ${{ inputs.target }}
       mode: ${{ contains(inputs.target, '-apple-ios') && 'signed-input' || 'standalone' }}
