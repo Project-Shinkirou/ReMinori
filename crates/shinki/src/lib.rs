@@ -538,7 +538,7 @@ unsafe extern "C" fn describe(output: *mut abi::Descriptor, error: *mut abi::Err
                 family_id: bytes("musica"),
                 plugin_id: bytes("ReMinori"),
                 version: bytes(env!("CARGO_PKG_VERSION")),
-                capabilities: abi::CAP_CPU_SURFACE,
+                behavior: Some(abi::behaviors!(abi::CAP_CPU_SURFACE => 1)),
                 formats: FORMATS.0.as_ptr(),
                 format_count: FORMATS.0.len(),
                 configuration: fields.as_ptr(),
@@ -951,6 +951,14 @@ static SERVICES: abi::StandardExtensions =
     abi::standard_extensions!(Some(initialize), Some(probe), None, Some(frame));
 
 unsafe extern "C" fn extension(
+    name: abi::Bytes,
+    version: u32,
+    output: *mut *const std::ffi::c_void,
+) -> abi::Status {
+    unsafe { abi::extensions_v1(resolve_v1, name, version, output) }
+}
+
+unsafe extern "C" fn resolve_v1(
     _id: abi::Bytes,
     _version: u32,
     output: *mut *const c_void,
