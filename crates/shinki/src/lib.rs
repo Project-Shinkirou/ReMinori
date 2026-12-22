@@ -1128,11 +1128,10 @@ fn query_negotiates_v4_frame_and_discovery_tables() {
         );
         let mut newer = CpuFrameV1::HEADER;
         newer.version += 1;
-        assert!(
-            api.table::<CpuFrameV1>(CPU_FRAME_EXTENSION, newer)
-                .unwrap()
-                .is_none()
-        );
+        assert!(matches!(
+            api.table::<CpuFrameV1>(CPU_FRAME_EXTENSION, newer),
+            Err(shinki_emu_abi::INCOMPATIBLE)
+        ));
         assert_eq!(shinki_emu_query(3, &mut raw), UNSUPPORTED);
         assert!(raw.is_null());
     }
