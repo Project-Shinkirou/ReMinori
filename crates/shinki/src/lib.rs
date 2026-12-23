@@ -622,10 +622,7 @@ unsafe extern "C" fn open(
             || request.host.cancellation.is_cancelled.is_none()
             || !request.module_owner.is_null()
             || request.render_extent != abi::Extent::default()
-            || request.window.focused > 1
-            || request.window.suspended > 1
-            || !request.window.scale_factor.is_finite()
-            || request.window.scale_factor <= 0.0
+            || !request.window.scaled_window_valid()
         {
             return Err(Failure::invalid(
                 "invalid open epoch, services, module owner, render extent or window state",
@@ -690,8 +687,7 @@ unsafe extern "C" fn open(
 }
 
 unsafe fn convert(event: &abi::InputEvent, epoch: u64) -> Result<NativeInput, Failure> {
-    if event.pressed > 1
-        || event.repeat > 1
+    if !event.key_flags_valid()
         || !event.x.is_finite()
         || !event.y.is_finite()
         || event.x.abs() > f32::MAX as f64
@@ -772,10 +768,7 @@ unsafe fn convert(event: &abi::InputEvent, epoch: u64) -> Result<NativeInput, Fa
             y: event.y as f32,
         },
         abi::INPUT_WINDOW => {
-            if event.window.focused > 1
-                || event.window.suspended > 1
-                || !event.window.scale_factor.is_finite()
-                || event.window.scale_factor <= 0.0
+            if !event.window.scaled_window_valid()
             {
                 return Err(Failure::invalid("invalid window input"));
             }
@@ -839,13 +832,6 @@ unsafe extern "C" fn state(
         Ok(())
     })
 }
-unsafe extern "C" fn release(owner: *mut c_void) {
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        if !owner.is_null() {
-            drop(unsafe { Arc::from_raw(owner.cast::<Vec<u8>>()) });
-        }
-    }));
-}
 unsafe extern "C" fn frame(
     session: abi::Session,
     previous: abi::FrameIdentity,
@@ -879,9 +865,7 @@ unsafe extern "C" fn frame(
             frame.state = abi::FRAME_UNCHANGED;
         } else if let Some(pixels) = &view.pixels {
             frame.state = abi::FRAME_READY;
-            frame.cpu.pixels = abi::Bytes::new(pixels.as_slice());
-            frame.cpu.owner = Arc::into_raw(Arc::clone(pixels)).cast_mut().cast();
-            frame.cpu.release = Some(release);
+            frame.cpu = shinki_emu_abi::CpuLease::share(pixels, Vec::as_slice);
         }
         unsafe {
             output.write(frame);
@@ -1071,12 +1055,12 @@ mod tests {
     #[test]
     fn cpu_lease_owns_only_immutable_pixels() {
         let pixels = Arc::new(vec![7u8; 16]);
-        let owner = Arc::clone(&pixels);
+        let loan = abi::CpuLease::share(&pixels, Vec::as_slice);
         drop(pixels);
-        let ptr = Arc::into_raw(owner);
-        assert_eq!(unsafe { &*ptr }, &[7; 16]);
+        // SAFETY: this test owns the only loan and releases it after reading.
         unsafe {
-            release(ptr.cast_mut().cast());
+            assert_eq!(loan.pixels.as_slice(16).unwrap(), &[7; 16]);
+            loan.release.unwrap()(loan.owner);
         }
     }
     #[test]
