@@ -104,7 +104,9 @@ def verify_report(path, target):
 
 def setup_android(target, env):
     ndk = env.get("ANDROID_NDK_HOME")
-    if not ndk:
+    # Hosted runners often export a different preinstalled NDK.
+    if not ndk or (env.get("GITHUB_ACTIONS") == "true" and env.get("ANDROID_HOME")
+                   and Path(ndk).name != ANDROID_NDK_VERSION):
         sdk_root = env.get("ANDROID_HOME")
         if not sdk_root:
             raise RuntimeError("Set ANDROID_NDK_HOME or ANDROID_HOME to build Android cores")

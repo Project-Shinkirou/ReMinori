@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CORE_ATTRIBUTION: .shinki/release-attribution.json
-      CORE_TARGETS: '["x86_64-pc-windows-msvc","x86_64-unknown-linux-gnu","aarch64-apple-darwin","x86_64-apple-darwin"]'
     outputs:
       attribution: ${{ steps.release.outputs.attribution }}
       targets: ${{ steps.release.outputs.targets }}
@@ -45,6 +44,15 @@ jobs:
             echo "::error::Expected tag 0.1.0-shinki-$sequence for the tracked release identity"
             exit 1
           fi
+          # Share standalone inventory with the producer. iOS stays signed-input only.
+          CORE_TARGETS=$(python3 - <<'PY'
+          import json, runpy
+          targets = runpy.run_path(".shinki/core-ci.py")["TARGETS"]
+          standalone = [triple for triple, mode in targets.items() if mode == "standalone"]
+          assert {"aarch64-linux-android", "x86_64-linux-android"} <= set(standalone)
+          print(json.dumps(standalone, separators=(",", ":")))
+          PY
+          )
           printf 'attribution=%s\ntargets=%s\n' "$CORE_ATTRIBUTION" "$CORE_TARGETS" >> "$GITHUB_OUTPUT"
 
   stage:
