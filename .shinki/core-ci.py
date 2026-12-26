@@ -65,7 +65,8 @@ def setup_host(host, env):
             raise RuntimeError("Visual Studio x64 redistributables are required")
         env["VCToolsRedistDir"] = redist
         export_for_closure(env, "VCToolsRedistDir")
-    elif host == "x86_64-unknown-linux-gnu" and env.get("GITHUB_ACTIONS") == "true":
+    elif (host == "x86_64-unknown-linux-gnu" and env.get("GITHUB_ACTIONS") == "true"
+          and not env.get("FORGEJO_ACTIONS") and not env.get("SHINKI_BUILD_HOST")):
         run("sudo", "apt-get", "update", env=env)
         run("sudo", "apt-get", "install", "-y", "pkg-config", "libasound2-dev",
             "libxkbcommon-dev", "libwayland-dev", env=env)
@@ -105,7 +106,7 @@ def verify_report(path, target):
 def setup_android(target, env):
     ndk = env.get("ANDROID_NDK_HOME")
     # Hosted runners often export a different preinstalled NDK.
-    if not ndk or (env.get("GITHUB_ACTIONS") == "true" and env.get("ANDROID_HOME")
+    if not ndk or (env.get("GITHUB_ACTIONS") == "true" and not env.get("FORGEJO_ACTIONS") and env.get("ANDROID_HOME")
                    and Path(ndk).name != ANDROID_NDK_VERSION):
         sdk_root = env.get("ANDROID_HOME")
         if not sdk_root:
