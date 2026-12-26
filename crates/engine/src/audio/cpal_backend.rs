@@ -54,10 +54,60 @@ const ACTIVE_BGM: usize = 0;
 const ACTIVE_VOICE: usize = 1;
 const ACTIVE_SE1: usize = 2;
 const ACTIVE_SE2: usize = 3;
+// Keep the upstream decoder, bounded pipes, resampler and mixer active
+// even on a machine with no audio devices.
+const NULL_RATE: u32 = 44_100;
+struct ClockedNull {
+    stop: Sender<()>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+impl ClockedNull {
+    fn start(shared: Arc<MixerShared>) -> anyhow::Result<Self> {
+        let (stop, rx) = std::sync::mpsc::channel();
+        let worker = std::thread::Builder::new()
+            .name("eden-nullaudiodevice".into())
+            .spawn(move || {
+                use std::sync::mpsc::RecvTimeoutError;
+                use std::time::{Duration, Instant};
+                const PERIOD: Duration = Duration::from_millis(10);
+                let mut mixer = DeviceMixer::new(shared, 2);
+                let mut pcm = [0.0; NULL_RATE as usize / 100 * 2];
+                let mut deadline = Instant::now() + PERIOD;
+                loop {
+                    match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                        Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
+                        Err(RecvTimeoutError::Timeout) => {}
+                    }
+                    mixer.render_f32(&mut pcm);
+                    // Compensate for scheduler jitter without draining a whole
+                    // song in a burst after the process resumes from sleep.
+                    deadline += PERIOD;
+                    let now = Instant::now();
+                    if now.saturating_duration_since(deadline) > PERIOD * 4 {
+                        deadline = now + PERIOD;
+                    }
+                }
+            })
+            .context("starting clocked null audio output")?;
+        Ok(Self { stop, worker: Some(worker) })
+    }
+}
+impl Drop for ClockedNull {
+    fn drop(&mut self) {
+        let _ = self.stop.send(());
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+enum Output {
+    Device { _stream: cpal::Stream },
+    ClockedNull { _sink: ClockedNull },
+}
 pub struct CpalAudio {
     shared: Arc<MixerShared>,
     tx: Sender<LoaderCmd>,
-    _stream: Option<cpal::Stream>,
+    output: Option<Output>,
     loader: Option<std::thread::JoinHandle<()>>,
     vfs: Rc<Vfs>,
     names: RefCell<[Option<String>; SLOTS]>,
@@ -92,7 +142,6 @@ impl CpalAudio {
         let sample_format = supported.sample_format();
         let config = supported.config();
         let shared = Arc::new(MixerShared::new(config.sample_rate.0));
-        let (tx, rx) = std::sync::mpsc::channel::<LoaderCmd>();
         let err = |e| log::warn!("音频设备错误: {e}");
         let stream = match sample_format {
             cpal::SampleFormat::F32 => {
@@ -124,6 +173,17 @@ impl CpalAudio {
             format => anyhow::bail!("unsupported native audio output format {format:?} for {channels} channels"),
         };
         stream.play().context("starting native audio output stream")?;
+        log::info!("音频输出: default @ {}Hz {sample_format:?} channels={channels}", config.sample_rate.0);
+        Self::with_output(vfs, shared, Output::Device { _stream: stream })
+    }
+    pub fn new_clocked_null(vfs: Rc<Vfs>) -> anyhow::Result<Self> {
+        let shared = Arc::new(MixerShared::new(NULL_RATE));
+        let sink = ClockedNull::start(Arc::clone(&shared))?;
+        log::info!("audio output: nullaudiodevice @ {NULL_RATE}Hz stereo, 441 frames per tick");
+        Self::with_output(vfs, shared, Output::ClockedNull { _sink: sink })
+    }
+    fn with_output(vfs: Rc<Vfs>, shared: Arc<MixerShared>, output: Output) -> anyhow::Result<Self> {
+        let (tx, rx) = std::sync::mpsc::channel::<LoaderCmd>();
         let loader = {
             let shared = Arc::clone(&shared);
             std::thread::Builder::new()
@@ -131,9 +191,8 @@ impl CpalAudio {
                 .spawn(move || mixer::loader_loop(rx, shared))
                 .context("starting native audio loader thread")?
         };
-        log::info!("音频输出: default @ {}Hz {sample_format:?} channels={channels}", config.sample_rate.0);
         Ok(CpalAudio {
-            shared, tx, _stream: Some(stream), loader: Some(loader), vfs,
+            shared, tx, output: Some(output), loader: Some(loader), vfs,
             names: RefCell::new(std::array::from_fn(|_| None)),
             active: RefCell::new([None; 4]), cursor: mixer::STREAM_SLOTS - 1,
         })
@@ -190,7 +249,7 @@ impl CpalAudio {
 }
 impl Drop for CpalAudio {
     fn drop(&mut self) {
-        self._stream.take();
+        self.output.take();
         let (replacement, _) = std::sync::mpsc::channel();
         drop(std::mem::replace(&mut self.tx, replacement));
         if let Some(loader) = self.loader.take() {
@@ -319,6 +378,31 @@ const _: () = assert!(SLOTS == mixer::STREAM_SLOTS + mixer::AUX_SLOTS);
 #[cfg(test)]
 mod device_layout_tests {
     use super::*;
+    #[test]
+    fn clocked_null_consumes_buffered_stereo_at_source_rate_and_stops() {
+        use std::sync::atomic::AtomicBool;
+        use std::time::{Duration, Instant};
+        let shared = Arc::new(MixerShared::new(NULL_RATE));
+        let stream = MovieAudioStream::new();
+        stream.configure(48_000);
+        assert!(stream.push_stereo(&[0.25; 9600], &AtomicBool::new(false)));
+        stream.finish();
+        shared.attach_external(AUX_RESERVED, &stream, 100);
+        let start = Instant::now();
+        let sink = ClockedNull::start(Arc::clone(&shared)).unwrap();
+        while !stream.is_drained() && start.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(stream.is_drained());
+        assert_eq!(stream.position(), Duration::from_millis(100));
+        assert!(start.elapsed() >= Duration::from_millis(90));
+        drop(sink);
+        let next = MovieAudioStream::new();
+        assert!(next.push_stereo(&[0.25; 882], &AtomicBool::new(false)));
+        shared.attach_external(AUX_RESERVED, &next, 100);
+        std::thread::sleep(Duration::from_millis(30));
+        assert_eq!(next.available_frames(), 441);
+    }
     #[test]
     fn stereo_maps_to_front_channels_and_clears_surround_channels() {
         let mut output = [9.0; 16];

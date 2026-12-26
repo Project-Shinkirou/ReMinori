@@ -5,7 +5,15 @@ use std::{
     sync::LazyLock,
 };
 
-struct Schema([abi::ConfigField; 2]);
+const AUDIO_DEVICES: &[abi::Bytes] = &[
+    abi::Bytes::from_static(b"native"),
+    abi::Bytes::from_static(b"nullaudiodevice"),
+];
+const AUDIO_LABELS: &[abi::Bytes] = &[
+    abi::Bytes::from_static(b"Native output"),
+    abi::Bytes::from_static(b"Clocked null output"),
+];
+struct Schema([abi::ConfigField; 3]);
 // All nested schema spans point to immutable library-lifetime constants.
 unsafe impl Send for Schema {}
 unsafe impl Sync for Schema {}
@@ -42,6 +50,18 @@ static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
     );
     null_audio.default_value.kind = abi::VALUE_BOOL;
     null_audio.max_bytes = 0;
+    let mut device = string(
+        "headless_audio_device",
+        "Headless audio device",
+        "Clocked null output mixes and consumes PCM without opening a hardware device.",
+        0,
+    );
+    device.default_value.kind = abi::VALUE_ENUM;
+    device.default_value.text = bytes("native");
+    device.max_bytes = 0;
+    device.choices = AUDIO_DEVICES.as_ptr();
+    device.choice_labels = AUDIO_LABELS.as_ptr();
+    device.choice_count = AUDIO_DEVICES.len();
     Schema([
         string(
             "profile_path",
@@ -50,6 +70,7 @@ static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
             abi::CONFIG_FLAG_FILE_PATH | abi::CONFIG_FLAG_GAME_RELATIVE,
         ),
         null_audio,
+        device,
     ])
 });
 pub fn fields() -> &'static [abi::ConfigField] {
@@ -100,7 +121,11 @@ pub unsafe fn parse(request: &abi::OpenRequest) -> Result<Configuration, Failure
                     );
                 }
             }
-            "diagnostic_null_audio" => null_audio = entry.value.integer == 1,
+            "diagnostic_null_audio" => null_audio |= entry.value.integer == 1,
+            "headless_audio_device" => {
+                null_audio |= unsafe { entry.value.text.text(128) }.map_err(Failure::status)?
+                    == "nullaudiodevice";
+            }
             _ => return Err(Failure::invalid("unknown core configuration")),
         }
     }

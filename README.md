@@ -62,7 +62,8 @@ The strictly typed configuration fields are:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `profile_path` | string/path | Empty uses upstream retail CD-ROM parameters. An explicit relative path is resolved against the game directory; `key.toml` reads a private `shinki.emu.musica.keys.v2` profile in place. |
-| `diagnostic_null_audio` | boolean | Defaults to false. True explicitly selects the upstream silent backend for diagnostics; it is not normal audio acceptance. |
+| `diagnostic_null_audio` | boolean | Compatibility switch. True selects the same clocked null mixer as the headless setting. |
+| `headless_audio_device` | enum | `native` (default) or `nullaudiodevice`. The null sink consumes 441 stereo frames every 10 ms through the normal decoder, buffered mixer and resampler. It never opens a device. Use `--audio-device nullaudiodevice` for headless tests. |
 
 The profile reader implements PAZ versions 0/1/2, per-role Blowfish keys, header
 XOR, type passwords, version-2 RC4 CRC skipping, movie transforms and zlib entries.

@@ -289,8 +289,7 @@ impl Engine {
         let renderer = pollster::block_on(Renderer::new_offscreen(1024, 640))?;
         anyhow::ensure!(!cancelled(), "native session cancelled");
         let audio: Rc<RefCell<dyn AudioBackend>> = if diagnostic_null_audio {
-            log::warn!("explicit diagnostic NullAudio selected");
-            Rc::new(RefCell::new(NullAudio::default()))
+            Rc::new(RefCell::new(CpalAudio::new_clocked_null(Rc::clone(&vfs))?))
         } else {
             Rc::new(RefCell::new(CpalAudio::new(Rc::clone(&vfs))?))
         };
