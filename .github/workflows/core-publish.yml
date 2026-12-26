@@ -62,9 +62,10 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.preflight.outputs.targets) }}
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@35f7db403eb294afccc65f199e60c99a5656f984
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@66288dd7093d75e70b40e1a18ab2f7f820bfded9
     with:
-      corekit-rev: 35f7db403eb294afccc65f199e60c99a5656f984
+      corekit-rev: 66288dd7093d75e70b40e1a18ab2f7f820bfded9
+      platform-setup: ${{ endsWith(matrix.target, '-apple-darwin') }}
       runner: ${{ matrix.target == 'x86_64-pc-windows-msvc' && 'windows-2022' || matrix.target == 'aarch64-apple-darwin' && 'macos-15' || matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'ubuntu-24.04' }}
       target: ${{ matrix.target }}
       mode: standalone
@@ -78,9 +79,9 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@35f7db403eb294afccc65f199e60c99a5656f984
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@66288dd7093d75e70b40e1a18ab2f7f820bfded9
     with:
-      corekit-rev: 35f7db403eb294afccc65f199e60c99a5656f984
+      corekit-rev: 66288dd7093d75e70b40e1a18ab2f7f820bfded9
       plugin-id: ReMinori
       targets: ${{ needs.preflight.outputs.targets }}
       attribution: ${{ needs.preflight.outputs.attribution }}

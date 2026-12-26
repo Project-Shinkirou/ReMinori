@@ -131,6 +131,30 @@ def setup_android(target, env):
     export_for_closure(env, "ANDROID_NDK_HOME")
 
 
+MACOS_ARCH = {"aarch64-apple-darwin": "arm64", "x86_64-apple-darwin": "x86_64"}
+
+
+def supported_hosts(target):
+    if target in MACOS_ARCH:
+        return set(MACOS_ARCH)
+    if "-apple-ios" in target:
+        return {target.split("-")[0] + "-apple-darwin"}
+    if target.endswith("-linux-android"):
+        return {"x86_64-unknown-linux-gnu"}
+    return {target}
+
+
+def verify_macos(image, target, env):
+    def inspect(*args):
+        return run("xcrun", *args, str(image), capture_output=True, text=True, env=env).stdout
+
+    arch = inspect("lipo", "-archs").split()
+    if arch != [MACOS_ARCH[target]]:
+        raise RuntimeError(f"{target} requires one {MACOS_ARCH[target]} slice, found {arch}")
+    if "_shinki_emu_query" not in inspect("nm", "-gUj").splitlines():
+        raise RuntimeError(f"{target} has no exported shinki_emu_query")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, choices=TARGETS)
@@ -151,13 +175,11 @@ def main():
     host = run("rustc", "--print", "host-tuple", capture_output=True, text=True, env=env).stdout.strip()
     apple_mobile = "-apple-ios" in target
     android = target.endswith("-linux-android")
-    expected_host = target
-    if apple_mobile:
-        expected_host = target.split("-")[0] + "-apple-darwin"
-    elif android:
-        expected_host = "x86_64-unknown-linux-gnu"
-    if host != expected_host:
-        parser.error(f"{target} requires a {expected_host} runner, found {host}")
+    hosts = supported_hosts(target)
+    if host not in hosts:
+        parser.error(f"{target} requires a runner from {sorted(hosts)}, found {host}")
+    if target in MACOS_ARCH:
+        run("xcrun", "--sdk", "macosx", "--show-sdk-path", env=env)
     setup_host(host, env)
     env.setdefault("CARGO_TARGET_DIR", str(out.parent / "cargo-target"))
     env.setdefault("SHINKI_EMU_WORK_ROOT", str(out.parent / "native-work"))
@@ -190,8 +212,12 @@ def main():
                     print(rendered, file=sys.stderr, end="")
         build.check_returncode()
     image = verify_report(partial, target)
+    if target in MACOS_ARCH:
+        verify_macos(image, target, target_env)
     partial.replace(messages)
     summary = f"{PACKAGE}: tests passed on {host}; release {image.name} built for {target} ({args.mode})."
+    if target in MACOS_ARCH and target != host:
+        summary += " Cross-build: Mach-O architecture and ABI export checked; target execution skipped."
     print(summary)
     if path := env.get("GITHUB_STEP_SUMMARY"):
         with Path(path).open("a", encoding="utf-8") as stream:

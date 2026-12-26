@@ -36,7 +36,7 @@ jobs:
   build-test:
     if: inputs.attribution == ''
     name: Build/test (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON(vars.SHINKI_BUILD_RUNNERS || '{}')[matrix.target] || matrix.runner }}
     timeout-minutes: 75
     strategy:
       max-parallel: 2
@@ -72,9 +72,10 @@ jobs:
 
   stage:
     if: github.event_name == 'workflow_dispatch' && inputs.attribution != ''
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@35f7db403eb294afccc65f199e60c99a5656f984
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@66288dd7093d75e70b40e1a18ab2f7f820bfded9
     with:
-      corekit-rev: 35f7db403eb294afccc65f199e60c99a5656f984
+      corekit-rev: 66288dd7093d75e70b40e1a18ab2f7f820bfded9
+      platform-setup: ${{ endsWith(inputs.target, '-apple-darwin') }}
       runner: ${{ inputs.target == 'x86_64-pc-windows-msvc' && 'windows-2022' || startsWith(inputs.target, 'x86_64-apple-') && 'macos-15-intel' || startsWith(inputs.target, 'aarch64-apple-') && 'macos-15' || 'ubuntu-24.04' }}
       target: ${{ inputs.target }}
       mode: ${{ contains(inputs.target, '-apple-ios') && 'signed-input' || 'standalone' }}
